@@ -1,8 +1,23 @@
 import matplotlib.pyplot as plt
 import numpy as np
-from .algorithms import metrics
 
 def plot_convergence(elems, F_star = None, rates = None, log_x = True, log_y = True, ax = None, title = None, labels = None):
+    '''
+    Convergence curves of one or several methods, optionally with reference rates O(1/k^p).
+
+    Parameters:
+        elems (dict): {label: sequence of values}, e.g. {"ISTA": F_ista, "FISTA": F_fista}; index k is the iteration number
+        F_star (float): if given, subtracted from all values (curves of F(x_k) - F*), the y-label is set accordingly
+        rates (list): powers p of the reference curves O(1/k^p), e.g. [1, 2]; anchored at the first finite point of the first curve in elems
+        log_x (bool): logarithmic k axis; the point k = 0 is dropped
+        log_y (bool): logarithmic y axis; non-positive values are replaced by nan
+        ax (Axes): axes to draw on; a new figure is created if None
+        title (str): title of the plot
+        labels (dict): axis labels overriding the defaults, keys "x" and/or "y"
+
+    Returns:
+        ax (Axes): the axes, so that further curves (e.g. theoretical bounds) can be added
+    '''
     if ax is None:
         _, ax = plt.subplots()
     axis_labels = {
