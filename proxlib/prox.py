@@ -132,3 +132,25 @@ def proxProbSimplex(v : np.ndarray, lam : float = 1, conjugate : bool = False) -
 
     lam2 = 1/rho * (1 - sum_vj_to_rho)
     return np.maximum(v + lam2, 0)
+
+#=====================================================================#
+
+def proxLine(v : np.ndarray, a : np.ndarray, beta : float, lam : float = 1, conjugate : bool = False) -> np.ndarray:
+    '''
+    Parameters:
+        v (ndarray): point at which the operator is computed
+        a (ndarray): normal vector of L, a != 0, same shape as v
+        beta (float): offset of L
+        lam (float): step size (the projection does not depend on it)
+        conjugate (bool): If true will compute the proximal of the convex conjugate
+
+    Returns:
+        Projection of v onto L, or prox of lam * I_L^* at v if conjugate is True
+    '''
+    if not np.any(a):
+        raise ValueError("a must be nonzero")
+    
+    if (conjugate):
+        return (a @ v - lam * beta)/(np.linalg.norm(a)**2) * a
+
+    return v - (a @ v - beta)/(np.linalg.norm(a)**2) * a

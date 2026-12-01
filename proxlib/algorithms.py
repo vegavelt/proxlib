@@ -114,3 +114,102 @@ def metrics(x_hat, x_true, tol = 1e-8):
     FP = len(set(idx_hat) - set(idx_true))
     FN = len(set(idx_true) - set(idx_hat))
     return TP, FP, FN
+
+def douglas_rachford(prox_f, prox_g, gamma, z0, max_iter=1000, tol=1e-8):
+    '''
+    Douglas-Rachford splitting for min_x F(x) = f(x) + g(x), f, g - proper, convex, lsc 
+
+    Iteration (fixed-point iteration z_{k+1} = T z_k, T = (I + R_{gamma g} R_{gamma f}) / 2, R = 2 prox - I):
+        x_k = prox_{gamma f}( z_k ),
+        y_k = prox_{gamma g}( 2 x_k - z_k ),
+        z_{k+1} = z_k + y_k - x_k.
+
+    Convergence:
+        T is firmly nonexpansive; if a minimiser exists, for every gamma > 0 z_k -> z* in Fix T (Krasnoselskii-Mann)
+        and the shadow x_k -> x* = prox_{gamma f}(z*), a minimiser of F.
+        For f = I_{C1}, g = I_{C2} with C1 and C2 disjoint (Fix T empty): ||z_k|| -> inf, z_k - z_{k+1} -> gap vector,
+        the shadows stay bounded (Bauschke, Combettes, Luke, 2004).
+
+    Parameters:
+        prox_f (callable): prox_f(v, gamma) -> ndarray, proximal operator of gamma * f
+        prox_g (callable): prox_g(v, gamma) -> ndarray, proximal operator of gamma * g
+        gamma (float): step size, gamma > 0
+        z0 (ndarray): starting point (not modified)
+        max_iter (int): maximal number of iterations
+        tol (float): stopping tolerance on the fixed-point residual ||z_{k+1} - z_k|| = ||y_k - x_k||
+
+    Returns:
+        x (ndarray): shadow of the last iterate, x = prox_{gamma f}(z_K)
+        Z (ndarray): z_0, ..., z_K, shape (K + 1, n)
+        X (ndarray): x_0, ..., x_{K-1}, shape (K, n)
+        Y (ndarray): y_0, ..., y_{K-1}, shape (K, n)
+        residuals (ndarray): residuals[k] = ||z_{k+1} - z_k||, length K
+    '''
+    z = z0
+    x = prox_f(z, gamma)
+    z_arr = [z0]
+    x_arr = []
+    y_arr = []
+    residuals_values = []
+
+    for i in range(max_iter):
+        x = prox_f(z, gamma)
+        y = prox_g(2 * x - z, gamma)
+        z_new = z + y - x 
+        residual = np.linalg.norm(z_new - z)
+        z_arr.append(z_new)
+        z = z_new
+        x_arr.append(x)
+        y_arr.append(y)
+        residuals_values.append(residual)
+
+        if residual <= tol:
+            break   
+
+    x = prox_f(z, gamma)
+    return x, np.array(z_arr), np.array(x_arr), np.array(y_arr), np.array(residuals_values)     
+
+
+def alternating_projections(P1, P2, x0, max_iter=1000, tol=1e-8):
+    '''
+    Alternating projections for the feasibility problem: find x in (C1 intersect C2); C1, C2 - nonempty, closed, convex
+
+    Iteration:
+        y_k = P_{C2}( x_k ),
+        x_{k+1} = P_{C1}( y_k ).
+    The last projection is onto C1, so x_k lies in C1 for k >= 1 .
+
+    Convergence:
+        if C1 and C2 intersect, x_k -> x* in (C1 intersect C2);
+        If C1 and C2 are disjoint, (x_k, y_k) -> (x*, y*), a best approximation pair: x* in C1, y* in C2, y* - x* = v, the gap vector, ||v|| = dist(C1, C2) 
+
+    Parameters:
+        P1 (callable): P1(v) -> ndarray, projection onto C1
+        P2 (callable): P2(v) -> ndarray, projection onto C2
+        x0 (ndarray): starting point (not modified)
+        max_iter (int): maximal number of iterations
+        tol (float): stopping tolerance on the residual ||x_{k+1} - x_k||
+
+    Returns:
+        x (ndarray): last iterate x_K
+        X (ndarray): x_0, ..., x_K, shape (K + 1, n)
+        Y (ndarray): y_0, ..., y_{K-1}, shape (K, n)
+        residuals (ndarray): residuals[k] = ||x_{k+1} - x_k||, length K
+    '''
+    x = x0
+    x_arr = [x0]
+    y_arr = []
+    residuals_values = []
+
+    for i in range(max_iter):
+        y = P2(x)
+        x_new = P1(y)
+        residual = np.linalg.norm(x_new - x)
+        x_arr.append(x_new)
+        y_arr.append(y)
+        x = x_new
+        residuals_values.append(residual)
+        if residual <= tol:
+            break
+
+    return x, np.array(x_arr), np.array(y_arr), np.array(residuals_values)
