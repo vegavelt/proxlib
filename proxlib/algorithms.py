@@ -213,3 +213,88 @@ def alternating_projections(P1, P2, x0, max_iter=1000, tol=1e-8):
             break
 
     return x, np.array(x_arr), np.array(y_arr), np.array(residuals_values)
+
+def chambolle_pock(prox_f, prox_g, K, tau, sigma, x0, y0, max_iter=1000, tol=1e-8):
+    '''
+    Chambolle-Pock (primal-dual) algorithm for min_x F(x) = f(x) + g(x), f, g - proper, convex, lsc
+    (K = Id; this is the saddle-point problem min_x max_y <x, y> + f(x) - g*(y))
+
+
+    Iteration (y is the dual variable, g* is the Fenchel conjugate of g):
+        x_{k+1} = prox_{tau f}( x_k - tau y_k ),
+        y_{k+1} = prox_{sigma g*}( y_k + sigma (2 x_{k+1} - x_k) ),
+
+    Convergence:
+        If a saddle point exists and tau * sigma * ||K||^2 = tau * sigma <= 1,
+        then (x_k, y_k) -> (x*, y*), a saddle point, and x* is a minimiser of F.
+
+    Parameters:
+        prox_f (callable): prox_f(v, gamma) -> ndarray, proximal operator of gamma * f
+        prox_g (callable): prox_g(v, gamma) -> ndarray, proximal operator of gamma * g
+        K (ndarray): array (linear operator) of dimension (m,n) (m : primal dimension, n : dual dimension)
+        tau (float): primal step size, tau > 0
+        sigma (float): dual step size, sigma > 0
+        x0 (ndarray): starting primal point (not modified)
+        y0 (ndarray): starting dual point (not modified)
+        max_iter (int): maximal number of iterations
+        tol (float): stopping tolerance on the residual ||x_{k+1} - x_k|| + ||y_{k+1} - y_k||
+
+    Returns:
+        x (ndarray): last primal iterate x_K, approximate minimiser of F
+        y (ndarray): last dual iterate y_K
+        X (ndarray): x_0, ..., x_K, shape (K + 1, n)
+        Y (ndarray): y_0, ..., y_K, shape (K + 1, n)
+        residual_x (ndarray): residuals[k] = ||x_{k+1} - x_k||, length K
+        residual_y (ndarray): residuals[k] = ||x_{k+1} - x_k||, length K
+    '''
+    x = x0
+    y = y0
+    K_conj = K.T
+    x_arr = [x0]
+    y_arr = [y0]
+    residuals_x = []
+    residuals_y= []
+
+    for _ in range(max_iter):
+        x_new = prox_f(x - tau * (K_conj@y), tau)
+        y_new = prox_g(y + sigma* K@(2*x_new - x), sigma, conjugate = True)
+
+        current_residual_x = np.linalg.norm(x_new - x)
+        current_residual_y = np.linalg.norm(y_new - y)
+
+        residuals_x.append(current_residual_x)
+        residuals_y.append(current_residual_y)
+
+        x_arr.append(x_new)
+        y_arr.append(y_new)
+    
+        x = x_new
+        y = y_new
+
+        if current_residual_x + current_residual_y <= tol:
+            break   
+
+    return x, y, np.array(x_arr), np.array(y_arr), np.array(residuals_x), np.array(residuals_y)  
+
+
+def power_method(K, max_iter=1000, tol=1e-8):
+
+    M = K.T @ K
+
+    b_k = np.random.normal(0,1,M.shape[1])
+    b_k /= np.linalg.norm(b_k)
+    sv_k = np.linalg.norm(M @ b_k)
+
+    for _ in range(max_iter):
+        b_kp1 = M @ b_k
+        b_kp1 /= np.linalg.norm(b_kp1)
+
+        sv_kp1 = np.linalg.norm(M @  b_kp1)
+
+        if abs(sv_kp1 - sv_k) <= tol * sv_kp1:
+            return sv_kp1
+
+        b_k = b_kp1 
+        sv_k = sv_kp1
+
+    return sv_k

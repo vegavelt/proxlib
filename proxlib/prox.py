@@ -29,6 +29,11 @@ def proxL21(V : np.ndarray, lam : float, conjugate : bool = False) -> np.ndarray
     Returns:
         Proximal operator of the mixed norm L2,1 norm computed at v
     '''
+
+    # Generalization for single vector (i.e L2 norm)
+    if V.ndim == 1:
+        return proxL21(V.reshape(-1,1), lam, conjugate)[:, 0]
+
     if V.ndim != 2:
         raise ValueError("V must be a 2D darray")
 
@@ -71,7 +76,7 @@ def proxBox(v : np.ndarray, l : int, u : int, lam : float, conjugate : bool = Fa
 
 #=====================================================================#
 
-def proxBall(v : np.ndarray, c : np.ndarray, r : int, lam : float, conjugate : bool = False) -> np.ndarray:
+def proxBall(v : np.ndarray, c : np.ndarray, r : float, lam : float, conjugate : bool = False) -> np.ndarray:
     '''
     Parameters:
         v (darray)
@@ -154,3 +159,23 @@ def proxLine(v : np.ndarray, a : np.ndarray, beta : float, lam : float = 1, conj
         return (a @ v - lam * beta)/(np.linalg.norm(a)**2) * a
 
     return v - (a @ v - beta)/(np.linalg.norm(a)**2) * a
+
+
+#=====================================================================#
+
+def proxL2_squared_shifted(v : np.ndarray, lam : float, b : np.ndarray ,conjugate : bool = False) -> np.ndarray:
+    '''
+    Parameters:
+        v (ndarray)
+        lam (float)
+        b (ndarray) : shift
+        conjugate (bool) : If true will compute the proximal of the convex conjugate
+
+    Returns:
+        Proximal operator of 1/2||v - b||^2
+    '''
+    if (conjugate): 
+        return v - lam * proxL2_squared_shifted(v/lam, 1/lam, b)
+
+    return (v + lam * b) / (1 + lam)
+
