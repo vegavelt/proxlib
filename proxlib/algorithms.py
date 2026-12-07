@@ -277,7 +277,10 @@ def chambolle_pock(prox_f, prox_g, K, tau, sigma, x0, y0, max_iter=1000, tol=1e-
     return x, y, np.array(x_arr), np.array(y_arr), np.array(residuals_x), np.array(residuals_y)  
 
 
-def power_method(K, max_iter=1000, tol=1e-8):
+def power_method(K, max_iter=1000, tol=1e-12):
+    '''
+    return biggest singular value of K.
+    '''
 
     M = K.T @ K
 
@@ -292,9 +295,9 @@ def power_method(K, max_iter=1000, tol=1e-8):
         sv_kp1 = np.linalg.norm(M @  b_kp1)
 
         if abs(sv_kp1 - sv_k) <= tol * sv_kp1:
-            return sv_kp1
+            return np.sqrt(sv_kp1)
 
         b_k = b_kp1 
         sv_k = sv_kp1
 
-    return sv_k
+    return np.sqrt(sv_k)
