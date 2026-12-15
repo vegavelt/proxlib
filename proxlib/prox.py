@@ -29,28 +29,13 @@ def proxL21(V : np.ndarray, lam : float, conjugate : bool = False) -> np.ndarray
     Returns:
         Proximal operator of the mixed norm L2,1 norm computed at v
     '''
-
-    # Generalization for single vector (i.e L2 norm)
-    if V.ndim == 1:
-        return proxL21(V.reshape(-1,1), lam, conjugate)[:, 0]
-
-    if V.ndim != 2:
-        raise ValueError("V must be a 2D darray")
-
+    
     if (conjugate): 
         return V - lam * proxL21(V/lam, 1/lam)
 
-    X = np.zeros_like(V)
-    cols = V.shape[1]
+    norm_V = np.linalg.norm(V, axis=0)
+    return np.maximum(1 - lam / np.maximum(norm_V, 1e-300), 0) * V
 
-    for i in range(cols):
-        Vi = V[:, i]
-        norm_Vi = np.linalg.norm(Vi, ord=2)
-
-        if norm_Vi > lam:
-            X[:,i] = np.maximum(1 - lam/norm_Vi,0)*Vi
-
-    return X
 
 #=====================================================================#
 

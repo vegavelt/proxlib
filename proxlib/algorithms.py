@@ -214,7 +214,7 @@ def alternating_projections(P1, P2, x0, max_iter=1000, tol=1e-8):
 
     return x, np.array(x_arr), np.array(y_arr), np.array(residuals_values)
 
-def chambolle_pock(prox_f, prox_g, K, tau, sigma, x0, y0, max_iter=1000, tol=1e-8):
+def chambolle_pock(prox_f, prox_g, K, K_conj, tau, sigma, x0, y0, max_iter=1000, tol=1e-8, only_return_solution = False):
     '''
     Chambolle-Pock (primal-dual) algorithm for min_x F(x) = f(x) + g(x), f, g - proper, convex, lsc
     (K = Id; this is the saddle-point problem min_x max_y <x, y> + f(x) - g*(y))
@@ -231,13 +231,15 @@ def chambolle_pock(prox_f, prox_g, K, tau, sigma, x0, y0, max_iter=1000, tol=1e-
     Parameters:
         prox_f (callable): prox_f(v, gamma) -> ndarray, proximal operator of gamma * f
         prox_g (callable): prox_g(v, gamma) -> ndarray, proximal operator of gamma * g
-        K (ndarray): array (linear operator) of dimension (m,n) (m : primal dimension, n : dual dimension)
+        K (ndarray or callable): linear operator  of dimension (m,n) (m : primal dimension, n : dual dimension)
+        K_conj (ndarray or callable): linear operator (array or callable) conjugate of K
         tau (float): primal step size, tau > 0
         sigma (float): dual step size, sigma > 0
         x0 (ndarray): starting primal point (not modified)
         y0 (ndarray): starting dual point (not modified)
         max_iter (int): maximal number of iterations
         tol (float): stopping tolerance on the residual ||x_{k+1} - x_k|| + ||y_{k+1} - y_k||
+        only_return_solution (bool): If True will only return x,y (Memory optimization for image processing)
 
     Returns:
         x (ndarray): last primal iterate x_K, approximate minimiser of F
@@ -249,24 +251,32 @@ def chambolle_pock(prox_f, prox_g, K, tau, sigma, x0, y0, max_iter=1000, tol=1e-
     '''
     x = x0
     y = y0
-    K_conj = K.T
-    x_arr = [x0]
-    y_arr = [y0]
-    residuals_x = []
-    residuals_y= []
+    if not(only_return_solution):
+        x_arr = [x0]
+        y_arr = [y0]
+        residuals_x = []
+        residuals_y= []
 
     for _ in range(max_iter):
-        x_new = prox_f(x - tau * (K_conj@y), tau)
-        y_new = prox_g(y + sigma* K@(2*x_new - x), sigma, conjugate = True)
+
+        if callable(K):
+            x_new = prox_f(x - tau * K_conj(y), tau)
+            y_new = prox_g(y + sigma* K(2*x_new - x), sigma, conjugate = True)
+
+        else:
+            x_new = prox_f(x - tau * (K_conj@y), tau)
+            y_new = prox_g(y + sigma* K@(2*x_new - x), sigma, conjugate = True)
 
         current_residual_x = np.linalg.norm(x_new - x)
         current_residual_y = np.linalg.norm(y_new - y)
 
-        residuals_x.append(current_residual_x)
-        residuals_y.append(current_residual_y)
+        if not(only_return_solution):
 
-        x_arr.append(x_new)
-        y_arr.append(y_new)
+            residuals_x.append(current_residual_x)
+            residuals_y.append(current_residual_y)
+
+            x_arr.append(x_new)
+            y_arr.append(y_new)
     
         x = x_new
         y = y_new
@@ -274,7 +284,11 @@ def chambolle_pock(prox_f, prox_g, K, tau, sigma, x0, y0, max_iter=1000, tol=1e-
         if current_residual_x + current_residual_y <= tol:
             break   
 
-    return x, y, np.array(x_arr), np.array(y_arr), np.array(residuals_x), np.array(residuals_y)  
+    if (only_return_solution):
+        return x, y
+
+    else:
+        return x, y, np.array(x_arr), np.array(y_arr), np.array(residuals_x), np.array(residuals_y)  
 
 
 def power_method(K, max_iter=1000, tol=1e-12):
