@@ -290,6 +290,81 @@ def chambolle_pock(prox_f, prox_g, K, K_conj, tau, sigma, x0, y0, max_iter=1000,
     else:
         return x, y, np.array(x_arr), np.array(y_arr), np.array(residuals_x), np.array(residuals_y)  
 
+def chambolle_pock_accelerated(prox_f, prox_g, K, K_conj, tau, sigma, mu, x0, y0, max_iter=1000, tol=1e-8, only_return_solution = False):
+    '''
+    Accelerated Chambolle-Pock algorithm (Algorithm 2 of Chambolle-Pock 2011) for min_x f(x) + g(Kx),
+    f - mu-strongly convex, f, g - proper, convex, lsc
+    (saddle-point problem min_x max_y <Kx, y> + f(x) - g*(y))
+
+    Iteration (y is the dual variable, g* is the Fenchel conjugate of g, dual step first):
+        y_{k+1} = prox_{sigma_k g*}( y_k + sigma_k K xbar_k ),
+        x_{k+1} = prox_{tau_k f}( x_k - tau_k K* y_{k+1} ),
+        theta_k = 1 / sqrt(1 + 2 mu tau_k),  tau_{k+1} = theta_k tau_k,  sigma_{k+1} = sigma_k / theta_k,
+        x^{bar}_{k+1} = x_{k+1} + theta_k (x_{k+1} - x_k),   x^{bar}_0 = x_0
+
+    Convergence:
+        If a saddle point exists, f is mu-strongly convex and tau_0 * sigma_0 * ||K||^2 <= 1,
+        then ||x_k - x*||^2 = O(1/k^2), x* is the minimiser of F.
+        For mu = 0: theta_k = 1, constant steps, standard Chambolle-Pock (dual step first).
+
+     Parameters:
+        Same as chambolle_pock, except:
+        tau (float): initial primal step size tau_0, tau > 0
+        sigma (float): initial dual step size sigma_0, sigma > 0
+        mu (float): strong convexity parameter of f, mu >= 0
+
+    Returns:
+        Same as chambolle_pock, plus:
+        taus (ndarray): tau_0, ..., tau_K, length K + 1
+    '''
+    x = x0
+    y = y0
+    x_bar = x0
+    if not(only_return_solution):
+        x_arr = [x0]
+        y_arr = [y0]
+        residuals_x = []
+        residuals_y= []
+        taus = [tau]
+
+    for _ in range(max_iter):
+
+        if callable(K):
+            y_new = prox_g(y + sigma * K(x_bar), sigma, conjugate = True)
+            x_new = prox_f(x - tau * K_conj(y_new), tau)
+
+        else:
+            y_new = prox_g(y + sigma * (K@x_bar), sigma, conjugate = True)
+            x_new = prox_f(x - tau * (K_conj@y_new), tau)
+
+        theta = 1 / np.sqrt(1 + 2 * mu * tau)
+        x_bar = x_new + theta * (x_new - x)
+        tau = theta * tau
+        sigma = sigma / theta
+
+        current_residual_x = np.linalg.norm(x_new - x)
+        current_residual_y = np.linalg.norm(y_new - y)
+
+        if not(only_return_solution):
+
+            residuals_x.append(current_residual_x)
+            residuals_y.append(current_residual_y)
+
+            x_arr.append(x_new)
+            y_arr.append(y_new)
+            taus.append(tau)
+
+        x = x_new
+        y = y_new
+
+        if current_residual_x + current_residual_y <= tol:
+            break
+
+    if (only_return_solution):
+        return x, y
+
+    else:
+        return x, y, np.array(x_arr), np.array(y_arr), np.array(residuals_x), np.array(residuals_y), np.array(taus)
 
 def power_method(K, max_iter=1000, tol=1e-12):
     '''
